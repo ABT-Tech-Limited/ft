@@ -21,7 +21,7 @@ func TestCodexUpdateInstallsLatestAndRefreshesDaemon(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	for _, want := range []string{"Detected Codex CLI 0.150.0", "Updated Codex CLI from 0.150.0 to 0.151.0", "已更新到 0.151.0 并已重启"} {
+	for _, want := range []string{"Detected Codex CLI 0.150.0", "Updated Codex CLI from 0.150.0 to 0.151.0", "installed CLI package", "pinning", "running server will restart", "已更新到 0.151.0 并已重启", "版本已固定"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("output %q does not contain %q", output, want)
 		}
@@ -33,6 +33,9 @@ func TestCodexUpdateInstallsLatestAndRefreshesDaemon(t *testing.T) {
 	if recorder.detectCalls != 2 || recorder.readCalls != 0 || recorder.validateCalls != 0 {
 		t.Errorf("calls detect=%d read=%d validate=%d, want 2,0,0", recorder.detectCalls, recorder.readCalls, recorder.validateCalls)
 	}
+	if want := "/home/test/.local/bin/codex"; recorder.daemonExecutable != want {
+		t.Errorf("daemon executable = %q, want newly installed %q", recorder.daemonExecutable, want)
+	}
 }
 
 func TestCodexUpdateDescribesDaemonOutcome(t *testing.T) {
@@ -41,6 +44,7 @@ func TestCodexUpdateDescribesDaemonOutcome(t *testing.T) {
 		update codexx.DaemonUpdate
 		want   string
 	}{
+		{name: "package synchronized while running", update: codexx.DaemonUpdate{Status: codexx.DaemonUpdated, InstalledVersion: "0.151.0", RunningVersion: "0.151.0"}, want: "已更新到 0.151.0 并已重启。版本已固定"},
 		{name: "running and current", update: codexx.DaemonUpdate{Status: codexx.DaemonNoUpdate, InstalledVersion: "0.151.0", RunningVersion: "0.151.0"}, want: "已是 0.151.0 且未重启"},
 		{name: "stopped and current", update: codexx.DaemonUpdate{Status: codexx.DaemonNoUpdate, InstalledVersion: "0.151.0"}, want: "已是 0.151.0。"},
 		{name: "package updated while stopped", update: codexx.DaemonUpdate{Status: codexx.DaemonUpdated, InstalledVersion: "0.151.0"}, want: "下次启动 codex 时使用新版本"},
@@ -57,6 +61,9 @@ func TestCodexUpdateDescribesDaemonOutcome(t *testing.T) {
 				if !strings.Contains(output, want) {
 					t.Errorf("output %q does not contain %q", output, want)
 				}
+			}
+			if recorder.updateDaemonCalls != 1 {
+				t.Errorf("updateDaemon calls = %d, want 1 even when the CLI is current", recorder.updateDaemonCalls)
 			}
 		})
 	}
@@ -95,7 +102,7 @@ func TestCodexUpdateStopsOnFailures(t *testing.T) {
 	}{
 		{name: "version probe", recorder: &codexRecorder{detectErr: errors.New("permission denied")}, wantInErr: []string{"permission denied"}},
 		{name: "installer", recorder: &codexRecorder{versionBefore: "0.150.0", installErr: errors.New("download failed")}, wantEvents: []string{"install"}, wantInErr: []string{"download failed"}},
-		{name: "daemon update", recorder: &codexRecorder{versionBefore: "0.150.0", updateDaemonErr: errors.New("offline")}, wantEvents: []string{"install", "updateDaemon"}, wantInErr: []string{"offline", "codex app-server daemon update"}},
+		{name: "daemon update", recorder: &codexRecorder{versionBefore: "0.150.0", updateDaemonErr: errors.New("offline")}, wantEvents: []string{"install", "updateDaemon"}, wantInErr: []string{"offline", "codex app-server daemon update --from-cli --yes", "ft codex update"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -137,13 +144,19 @@ func TestCodexUpdateRefusesSudoAndHelpHasNoSideEffects(t *testing.T) {
 		recorder := &codexRecorder{versionBefore: "0.150.0"}
 		command := newCodexCmd(recorder.dependencies())
 		command.SetArgs([]string{"update", "--help"})
-		command.SetOut(&bytes.Buffer{})
+		var output bytes.Buffer
+		command.SetOut(&output)
 		command.SetErr(&bytes.Buffer{})
 		if err := command.Execute(); err != nil {
 			t.Fatalf("Execute() error = %v", err)
 		}
 		if recorder.detectCalls != 0 || len(recorder.events) != 0 {
 			t.Fatal("help caused side effects")
+		}
+		for _, want := range []string{"codex app-server daemon update --from-cli --yes", "pins", "same version"} {
+			if !strings.Contains(output.String(), want) {
+				t.Errorf("help %q does not contain %q", output.String(), want)
+			}
 		}
 	})
 }

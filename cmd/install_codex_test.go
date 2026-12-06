@@ -27,6 +27,7 @@ type codexRecorder struct {
 	config            []byte
 	writtenHost       string
 	loginKey          string
+	daemonExecutable  string
 	events            []string
 	contexts          []context.Context
 	resolveCurrentErr error
@@ -103,9 +104,10 @@ func (r *codexRecorder) dependencies() codexDependencies {
 			r.events = append(r.events, "reloadDaemon")
 			return r.reloadDaemonErr
 		},
-		updateDaemon: func(ctx context.Context, _ string, _ io.Writer) (codexx.DaemonUpdate, error) {
+		updateDaemon: func(ctx context.Context, executable string, _ io.Writer) (codexx.DaemonUpdate, error) {
 			r.contexts = append(r.contexts, ctx)
 			r.updateDaemonCalls++
+			r.daemonExecutable = executable
 			r.events = append(r.events, "updateDaemon")
 			if r.updateDaemonErr != nil {
 				return codexx.DaemonUpdate{}, r.updateDaemonErr
@@ -153,6 +155,9 @@ func TestInstallCodexInstallsLatestAndAcceptsValidConfiguration(t *testing.T) {
 	}
 	if recorder.updateDaemonCalls != 1 {
 		t.Errorf("updateDaemon calls = %d, want 1", recorder.updateDaemonCalls)
+	}
+	if want := "/home/test/.local/bin/codex"; recorder.daemonExecutable != want {
+		t.Errorf("daemon executable = %q, want newly installed %q", recorder.daemonExecutable, want)
 	}
 }
 
@@ -268,7 +273,7 @@ func TestInstallCodexExplainsDaemonUpdateFailure(t *testing.T) {
 	if err == nil {
 		t.Fatal("Execute() error = nil")
 	}
-	for _, want := range []string{"offline", "codex app-server daemon update"} {
+	for _, want := range []string{"offline", "codex app-server daemon update --from-cli --yes", "ft codex update"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not contain %q", err, want)
 		}

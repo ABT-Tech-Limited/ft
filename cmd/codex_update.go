@@ -16,10 +16,15 @@ func newCodexUpdateCmd(deps codexDependencies) *cobra.Command {
 
 The shared app-server daemon keeps its own copy of Codex, so an installer run
 alone leaves a running daemon on the previous release. After the CLI update, ft
-runs "codex app-server daemon update": it fetches the matching daemon package
-and restarts the daemon only when it is running an older release. A current
-daemon is left running. Configuration and credentials are not changed; use
-"ft codex config" for that. Run without sudo, as the user who uses Codex.`,
+runs "codex app-server daemon update --from-cli --yes". This copies the complete
+installed CLI package and pins it for daemon use. A running daemon restarts,
+even at the same version. A stopped daemon uses the selected package on its next
+launch. Future daemon updates follow "ft codex update". A successful online
+"codex app-server daemon update" restores production auto-update eligibility.
+
+Run from a separate SSH terminal after pausing Codex tasks. Reconnect clients
+after the restart. Use "ft codex config" to change the API host or key.
+Run without sudo, as the user who uses Codex.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runCodexUpdate(cmd, deps)

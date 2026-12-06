@@ -50,10 +50,9 @@ type daemonUpdateOutput struct {
 	Message          string `json:"message"`
 }
 
-// UpdateDaemon brings the shared app-server daemon package to the latest
-// release. The daemon keeps its own package copy, which the official installer
-// and a plain daemon restart do not refresh. Command diagnostics are passed to
-// stderr; the single JSON result line is returned as a parsed DaemonUpdate.
+// UpdateDaemon copies and pins the complete installed CLI package for the
+// shared app-server daemon, restarting it if running. Command diagnostics are
+// passed to stderr. The JSON result line is returned as a parsed DaemonUpdate.
 func UpdateDaemon(ctx context.Context, runner Runner, executable string, stderr io.Writer) (DaemonUpdate, error) {
 	return updateDaemon(ctx, runner, executable, stderr, recoverUnmanagedAppServer)
 }
@@ -73,7 +72,7 @@ func updateDaemon(ctx context.Context, runner Runner, executable string, stderr 
 	var diagnostics strings.Builder
 	err := runner.Run(ctx, Command{
 		Path:   executable,
-		Args:   []string{"app-server", "daemon", "update"},
+		Args:   []string{"app-server", "daemon", "update", "--from-cli", "--yes"},
 		Stdout: &output,
 		Stderr: &diagnostics,
 	})
@@ -87,7 +86,7 @@ func updateDaemon(ctx context.Context, runner Runner, executable string, stderr 
 		output.Reset()
 		err = runner.Run(ctx, Command{
 			Path:   executable,
-			Args:   []string{"app-server", "daemon", "update"},
+			Args:   []string{"app-server", "daemon", "update", "--from-cli", "--yes"},
 			Stdout: &output,
 			Stderr: stderr,
 		})

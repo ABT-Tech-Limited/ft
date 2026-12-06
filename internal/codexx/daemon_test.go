@@ -158,7 +158,7 @@ func TestUpdateDaemonParsesStatusAndPassesDiagnostics(t *testing.T) {
 			if recorded.Path != executable {
 				t.Errorf("command path = %q, want %q", recorded.Path, executable)
 			}
-			if want := []string{"app-server", "daemon", "update"}; !reflect.DeepEqual(recorded.Args, want) {
+			if want := []string{"app-server", "daemon", "update", "--from-cli", "--yes"}; !reflect.DeepEqual(recorded.Args, want) {
 				t.Errorf("command args = %#v, want %#v", recorded.Args, want)
 			}
 			if recorded.Stdin != nil {
@@ -176,10 +176,13 @@ func TestUpdateDaemonRecoversUnmanagedAppServer(t *testing.T) {
 	var stderr bytes.Buffer
 	updates, stops := 0, 0
 	runner := &recordingRunner{run: func(_ context.Context, c Command) error {
-		action := c.Args[len(c.Args)-1]
+		action := c.Args[2]
 		events = append(events, action)
 		switch action {
 		case "update":
+			if want := []string{"app-server", "daemon", "update", "--from-cli", "--yes"}; !reflect.DeepEqual(c.Args, want) {
+				t.Errorf("update command args = %#v, want %#v", c.Args, want)
+			}
 			updates++
 			if updates == 1 {
 				io.WriteString(c.Stderr, "Error: "+unmanagedDaemonDiagnostic)
@@ -253,6 +256,27 @@ func TestUpdateDaemonWrapsCommandError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "update Codex app-server daemon") {
 		t.Errorf("UpdateDaemon() error = %q, want daemon context", err)
+	}
+}
+
+func TestUpdateDaemonReportsIncompletePackageWithoutRetry(t *testing.T) {
+	const diagnostic = "this CLI has no complete local package; install a packaged Codex CLI or use the standalone installer"
+	runErr := errors.New("exit status 1")
+	var stderr bytes.Buffer
+	runner := &recordingRunner{run: func(_ context.Context, command Command) error {
+		_, _ = io.WriteString(command.Stderr, diagnostic)
+		return runErr
+	}}
+
+	_, err := UpdateDaemon(context.Background(), runner, "codex", &stderr)
+	if !errors.Is(err, runErr) {
+		t.Fatalf("UpdateDaemon() error = %v, want errors.Is(_, runErr)", err)
+	}
+	if len(runner.commands) != 1 {
+		t.Fatalf("UpdateDaemon() ran %d commands, want 1", len(runner.commands))
+	}
+	if got := stderr.String(); got != diagnostic {
+		t.Errorf("stderr = %q, want %q", got, diagnostic)
 	}
 }
 

@@ -13,10 +13,12 @@ ft install codex
 1. 检测当前 `codex --version`
 2. 下载并执行 OpenAI 官方 standalone installer；未安装时安装 latest，已有版本时检查并更新到 latest
 3. 检测安装后的实际版本（优先 `CODEX_INSTALL_DIR` 或 `~/.local/bin/codex`，避免 PATH 中遗留的 npm/brew 旧版本）
-4. 执行 `codex app-server daemon update`，让共享 app-server 守护进程的包跟上 CLI 版本；正在运行的旧版本守护进程会被重启，已是最新则不动；若更新明确报告未托管 server，Linux 上会核对 control socket 实际监听者的身份，以 `SIGTERM` 停止并等待退出后重试
+4. 使用刚安装的可执行文件执行 `codex app-server daemon update --from-cli --yes`，复制并固定完整本地 CLI 包供共享 app-server 使用。运行中的受管理 daemon 会重启，包括同版本。若更新明确报告未托管 server，Linux 上会核对 control socket 实际监听者的身份，以 `SIGTERM` 停止并等待退出后重试
 5. 使用严格配置、临时会话和只读沙箱发起一次最小模型请求
 6. 如果请求成功，提示“Codex 配置正确，可以使用”
 7. 如果失败，交互输入 API 请求地址 HOST 和 API Key，显示完整脱敏配置，确认后保存、重载共享 app-server 并重新验证
+
+daemon 同步直接使用本地完整包，绕过在线 daemon 更新器的额外下载请求。同步后 daemon 版本固定，后续通过 `ft codex update` 更新。恢复 Codex 生产版自动更新的方法见 [ft codex](codex.md#更新-codex-到最新版本)。
 
 `ft` 管理以下 Codex 默认配置：
 
@@ -40,7 +42,7 @@ HOST 必须是完整 URL，不能包含用户名、密码、query 或 fragment�
 
 保存 Key 后 ft 会执行与 `ft codex reload` 相同的流程：停止旧 server、启动受管理 daemon，并验证运行状态。Linux 上遇到未托管的直接 app-server 时，按当前 `CODEX_HOME` 的 socket 核实 PID/UID、可执行文件和启动参数，通过 pidfd 发送 `SIGTERM` 并等待退出，不依赖 `PPID=1`，不使用 `SIGKILL`。不能确认身份、超时或被外部程序重新拉起时明确报错，不再仅提示后继续声称成功。详细安全边界见 [ft codex](codex.md#重载现有配置)。
 
-重载会断开客户端并可能中断任务，请先暂停任务，在独立 SSH 终端操作。第 5 步的模型请求走 `codex exec`，不经过共享 daemon，请求成功不能证明旧 server 已加载配置。之后只想升级 CLI，运行 `ft codex update`；更换 HOST/Key，运行 `ft codex config`；只重新加载已有配置，运行 `ft codex reload`。重载失败时配置和 Key 已保存，处理进程问题后直接重试 `ft codex reload`，无需重复输入。
+更新和重载会断开客户端并可能中断任务，请先暂停任务，在独立 SSH 终端操作。第 5 步的模型请求走 `codex exec`，不经过共享 daemon，请求成功不能证明旧 server 已加载配置。之后升级 CLI 和 daemon，运行 `ft codex update`。更换 HOST/Key，运行 `ft codex config`。重新加载已有配置，运行 `ft codex reload`。重载失败时配置和 Key 已保存，处理进程问题后直接重试 `ft codex reload`，无需重复输入。
 
 如果写入后的真实请求仍失败，命令不会误报成功。检查 HOST 是否指向兼容 Responses API 的 base URL、Key 是否有效，以及该服务是否提供 `gpt-6-astra`，然后重新运行 `ft install codex`。官方安装器默认把命令放在 `~/.local/bin`；当前终端若还找不到 `codex`，执行：
 

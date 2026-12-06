@@ -6,16 +6,20 @@
 ft codex update
 ```
 
-依次执行：
+命令依次执行以下操作。
 
 1. 检测当前 `codex --version`；未安装时报错并提示先运行 `ft install codex`
 2. 下载并执行 OpenAI 官方 standalone installer，更新到 latest；已是最新时不重复下载
 3. 检测安装后的实际版本，输出“Updated Codex CLI from X to Y”或“Codex CLI X is already the latest release”
-4. 执行 `codex app-server daemon update`，让共享 app-server 守护进程的包跟上 CLI 版本
+4. 使用刚安装的 Codex 可执行文件执行 `codex app-server daemon update --from-cli --yes`，将完整本地 CLI 包复制为共享 app-server 的受管理包，并固定该版本
 
-第 4 步的结果会用一句话说明：守护进程正在运行且版本落后时，Codex 会下载对应版本的守护进程包并重启它；守护进程已停止时只更新包，下次启动 `codex` 生效；版本已是最新时不重启；尚未选择受管理包时，Codex 可能返回 `unsupported`。若更新明确报错 `not managed by codex app-server daemon`，ft 会复用下文的安全停止流程，等待旧进程退出后重试更新；不会仅凭进程名或 `PPID=1` 猜测目标。该步骤需要联网，有新版本时会额外下载一份与 CLI 同体积的守护进程包。更新包不等于重新加载配置；需要立即加载现有配置时运行 `ft codex reload`。
+第 4 步直接复用本地完整包，绕过 daemon 在线更新器的额外下载请求，适用于 CLI 已更新但 daemon 更新器返回 HTTP 403 的情况。ft 优先使用官方安装器刚安装的可执行文件，避免 PATH 中遗留的 npm/brew 旧版本。运行中的受管理 daemon 会重启，即使已经是同一版本。已停止或尚未启动时，选定的包在下次启动 `codex` 时生效。更新前请先暂停 Codex 任务，在独立 SSH 终端操作，完成后重新连接客户端。
 
-命令不修改配置和 Key，也不发起模型请求。必须以实际使用 Codex 的用户直接运行，不要加 `sudo`。安装器或守护进程更新任一步失败都会报错并保留底层错误；守护进程更新失败时 CLI 已更新完成，按提示手动执行 `codex app-server daemon update` 即可。
+该方式会固定 daemon 包版本，后续通过 `ft codex update` 同步更新。若要恢复 Codex 自身的生产版自动更新，需要成功执行一次在线命令 `codex app-server daemon update`。本地同步要求完整 CLI 包，ft 的官方 standalone installer 会提供它。
+
+若更新明确报错 `not managed by codex app-server daemon`，ft 会复用下文的安全停止流程，核实 control socket 监听者的身份，等待旧进程退出后重试同一条本地同步命令。
+
+必须以实际使用 Codex 的用户直接运行，不要加 `sudo`。安装器或守护进程同步任一步失败都会报错并保留底层错误。守护进程同步失败时 CLI 已更新完成，可处理报错后重新运行 `ft codex update`，或使用安装后的 Codex 可执行文件手动执行 `codex app-server daemon update --from-cli --yes`。需要重载现有配置时运行 `ft codex reload`。
 
 ## 更新 API HOST 和 API Key
 
@@ -63,4 +67,4 @@ Codex 0.162 起交互式 `codex` 默认连接共享的 app-server 守护进程�
 
 `ft codex config` 和 `ft install codex` 的配置修复流程在保存 Key 后都会重载 server。已经手改过文件或已经保存配置但旧 server 仍运行时，执行 `ft codex reload`。独立的 `codex exec` 请求成功不能证明共享 server 已更新，重载步骤会单独验证服务状态。
 
-版本也有同样的问题。守护进程使用 `~/.codex/packages/app-server-daemon` 下自己的一份 Codex，官方安装器只更新 CLI 对应的 `packages/standalone`，所以只跑安装器之后，正在运行的守护进程仍是旧版本，连 `daemon stop` 再 `start` 也不会换成新包。Codex 自带的后台更新最终会把守护进程更新到最新，但时间不确定。`ft codex update` 和 `ft install codex` 在更新 CLI 后都会执行 `codex app-server daemon update`，让守护进程立即跟上。
+版本也有同样的问题。守护进程使用 `~/.codex/packages/app-server-daemon` 下自己的一份 Codex，官方安装器更新 CLI 对应的 `packages/standalone`。需要另外为 daemon 选定新包。`ft codex update` 和 `ft install codex` 在安装 CLI 后都会执行 `codex app-server daemon update --from-cli --yes`，复制并固定完整 CLI 包，随后重启正在运行的受管理 daemon，让它立即使用对应版本。

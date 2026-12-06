@@ -41,14 +41,16 @@ func newInstallCodexCmd(deps codexDependencies) *cobra.Command {
 		Short: "Install, configure and verify OpenAI Codex CLI",
 		Long: `Install or update Codex with OpenAI's official standalone installer.
 
+The complete installed CLI package is copied and pinned for the shared app-server.
+A running server restarts, including when its version is already current.
 After installation, ft verifies the active configuration with a minimal model
 request. If repair is needed, it asks for a Responses API host and API key,
 shows a masked preview, preserves unrelated config.toml settings, stores the
-credential through "codex login", updates the shared app-server daemon package,
-reloads the server with the new settings, and validates the result.
-Reloading disconnects clients and may interrupt running tasks; use a separate
-SSH terminal after pausing Codex work. Run without sudo. To change the host or
-key later, run "ft codex config"; to only update the CLI, run "ft codex update".`,
+credential through "codex login", reloads the server with the new settings,
+and validates the result. Restarting disconnects clients and may interrupt
+running tasks. Use a separate SSH terminal after pausing Codex work.
+Run without sudo. To change the host or key later, run "ft codex config".
+To update the CLI and daemon package, run "ft codex update".`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runInstallCodex(cmd, deps)
@@ -157,8 +159,8 @@ func configureCodex(cmd *cobra.Command, deps codexDependencies, executable, conf
 
 // updateCodexCLI runs the official installer, reports the version change with
 // action describing the fallback case ("installed" or "already the latest
-// release"), and refreshes the shared app-server daemon package so it does not
-// keep serving an older release. It returns the installed Codex executable.
+// release"), and synchronizes and pins the shared app-server to that complete
+// CLI package. It returns the installed Codex executable.
 func updateCodexCLI(cmd *cobra.Command, deps codexDependencies, out, errOut io.Writer, before, action string) (string, error) {
 	if err := deps.install(cmd.Context(), out, errOut); err != nil {
 		return "", fmt.Errorf("installing or updating Codex CLI: %w", err)
@@ -178,10 +180,11 @@ func updateCodexCLI(cmd *cobra.Command, deps codexDependencies, out, errOut io.W
 	} else {
 		fmt.Fprintf(out, "Codex CLI %s is %s.\n", after, action)
 	}
-	fmt.Fprintln(out, "Refreshing the shared Codex app-server...")
+	fmt.Fprintln(out, "Syncing the shared Codex app-server from the installed CLI package and pinning its version...")
+	fmt.Fprintln(out, "A running server will restart, disconnecting clients and possibly interrupting tasks. Use a separate SSH terminal.")
 	update, err := deps.updateDaemon(cmd.Context(), executable, errOut)
 	if err != nil {
-		return "", fmt.Errorf("Codex CLI was updated but the shared app-server could not be refreshed: %w; run \"codex app-server daemon update\" manually", err)
+		return "", fmt.Errorf("Codex CLI was updated but the shared app-server could not be synchronized with \"codex app-server daemon update --from-cli --yes\": %w. Retry \"ft codex update\" from a separate SSH terminal", err)
 	}
 	fmt.Fprintln(out, describeDaemonUpdate(update))
 	return executable, nil
@@ -191,9 +194,9 @@ func describeDaemonUpdate(update codexx.DaemonUpdate) string {
 	switch update.Status {
 	case codexx.DaemonUpdated:
 		if update.RunningVersion == "" {
-			return fmt.Sprintf("共享 Codex app-server 已更新到 %s；下次启动 codex 时使用新版本。", update.InstalledVersion)
+			return fmt.Sprintf("共享 Codex app-server 已更新到 %s。版本已固定，下次启动 codex 时使用新版本。", update.InstalledVersion)
 		}
-		return fmt.Sprintf("共享 Codex app-server 已更新到 %s 并已重启。", update.RunningVersion)
+		return fmt.Sprintf("共享 Codex app-server 已更新到 %s 并已重启。版本已固定，后续通过 ft codex update 更新。请重新连接客户端。", update.RunningVersion)
 	case codexx.DaemonNoUpdate:
 		if update.RunningVersion == "" {
 			return fmt.Sprintf("共享 Codex app-server 已是 %s。", update.InstalledVersion)
