@@ -16,11 +16,11 @@ import (
 )
 
 const (
-	Model             = "gpt-6-astra"
+	Model             = "gpt-6.2-sol"
 	ModelProvider     = "custom"
 	ReasoningEffort   = "ultra"
 	ModelContext      = int64(1_000_000)
-	AutoCompactTokens = int64(800_000)
+	AutoCompactTokens = int64(300_000)
 )
 
 // ErrInvalidConfig identifies malformed or structurally unsafe Codex TOML.

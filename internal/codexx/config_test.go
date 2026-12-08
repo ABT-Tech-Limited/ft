@@ -91,10 +91,10 @@ func TestManagedConfigMatches(t *testing.T) {
 	const host = "https://gateway.example.com/v1"
 	valid := `
 model_provider = "custom"
-model = "gpt-6-astra"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "ultra"
 model_context_window = 1_000_000
-model_auto_compact_token_limit = 800000
+model_auto_compact_token_limit = 300000
 
 [model_providers.custom]
 name = "Custom"
@@ -111,9 +111,10 @@ requires_openai_auth = true
 	}{
 		{name: "exact fields", input: valid, host: host, want: true},
 		{name: "unmanaged fields allowed", input: valid + "\n[history]\npersistence = \"save-all\"\n", host: host, want: true},
-		{name: "wrong model", input: strings.Replace(valid, "gpt-6-astra", "gpt-5.5", 1), host: host},
+		{name: "previous model", input: strings.Replace(valid, "gpt-6.2-sol", "gpt-6-astra", 1), host: host},
+		{name: "previous compact limit", input: strings.Replace(valid, "300000", "800000", 1), host: host},
 		{name: "wrong host", input: valid, host: "https://other.example.com/v1"},
-		{name: "wrong integer type", input: strings.Replace(valid, "800000", `"800000"`, 1), host: host},
+		{name: "wrong integer type", input: strings.Replace(valid, "300000", `"300000"`, 1), host: host},
 		{name: "syntax error", input: `model = "unterminated`, host: host, wantErr: ErrInvalidConfig},
 	}
 	for _, tt := range tests {
@@ -137,11 +138,11 @@ requires_openai_auth = true
 
 func TestMergeConfigPreservesUnmanagedContentAndReplacesManagedDefinitions(t *testing.T) {
 	existing := []byte(`# user comment stays
-"model" = "old"
+"model" = "gpt-6-astra"
 'model_provider' = "openai"
 model_reasoning_effort = "high"
 model_context_window = 200000
-model_auto_compact_token_limit = 150000
+model_auto_compact_token_limit = 800000
 model_providers.custom.name = "old dotted provider"
 
 [profiles.work]
@@ -183,9 +184,14 @@ persistence = "save-all"
 			t.Errorf("merged config did not preserve %q:\n%s", preserved, got)
 		}
 	}
-	for _, removed := range []string{`"model" = "old"`, `'model_provider' = "openai"`, `old dotted provider`, `base_url = "https://old.example.com"`} {
+	for _, removed := range []string{`"model" = "gpt-6-astra"`, `'model_provider' = "openai"`, `model_auto_compact_token_limit = 800000`, `old dotted provider`, `base_url = "https://old.example.com"`} {
 		if strings.Contains(string(got), removed) {
 			t.Errorf("merged config retained managed content %q:\n%s", removed, got)
+		}
+	}
+	for _, want := range []string{`model = "gpt-6.2-sol"`, `model_auto_compact_token_limit = 300000`} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("merged config does not contain %q:\n%s", want, got)
 		}
 	}
 	wantHost, err := NormalizeHost(host)

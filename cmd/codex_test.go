@@ -19,7 +19,7 @@ func TestCodexConfigWritesCredentialsReloadsDaemonAndValidates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Execute() error = %v", err)
 	}
-	for _, want := range []string{"gpt-6-astra", "https://gateway.example.com/v1", "# keep this", codexx.MaskAPIKey(secret), "shared Codex app-server", "配置正确，可以使用"} {
+	for _, want := range []string{`model = "gpt-6.2-sol"`, `model_auto_compact_token_limit = 300000`, "https://gateway.example.com/v1", "# keep this", codexx.MaskAPIKey(secret), "shared Codex app-server", "配置正确，可以使用"} {
 		if !strings.Contains(output, want) {
 			t.Errorf("output %q does not contain %q", output, want)
 		}

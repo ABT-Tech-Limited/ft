@@ -24,10 +24,10 @@ daemon 同步直接使用本地完整包，绕过在线 daemon 更新器的额�
 
 ```toml
 model_provider = "custom"
-model = "gpt-6-astra"
+model = "gpt-6.2-sol"
 model_reasoning_effort = "ultra"
 model_context_window = 1000000
-model_auto_compact_token_limit = 800000
+model_auto_compact_token_limit = 300000
 
 [model_providers.custom]
 name = "Custom"
@@ -44,7 +44,7 @@ HOST 必须是完整 URL，不能包含用户名、密码、query 或 fragment�
 
 更新和重载会断开客户端并可能中断任务，请先暂停任务，在独立 SSH 终端操作。第 5 步的模型请求走 `codex exec`，不经过共享 daemon，请求成功不能证明旧 server 已加载配置。之后升级 CLI 和 daemon，运行 `ft codex update`。更换 HOST/Key，运行 `ft codex config`。重新加载已有配置，运行 `ft codex reload`。重载失败时配置和 Key 已保存，处理进程问题后直接重试 `ft codex reload`，无需重复输入。
 
-如果写入后的真实请求仍失败，命令不会误报成功。检查 HOST 是否指向兼容 Responses API 的 base URL、Key 是否有效，以及该服务是否提供 `gpt-6-astra`，然后重新运行 `ft install codex`。官方安装器默认把命令放在 `~/.local/bin`；当前终端若还找不到 `codex`，执行：
+如果写入后的真实请求仍失败，命令不会误报成功。检查 HOST 是否指向兼容 Responses API 的 base URL、Key 是否有效，以及该服务是否提供 `gpt-6.2-sol`，然后重新运行 `ft install codex`。官方安装器默认把命令放在 `~/.local/bin`；当前终端若还找不到 `codex`，执行：
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
